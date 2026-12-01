@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>South Central Indiana workforce resource map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#1d1d1b;--ink2:#55554f;--muted:#8a8a83;--line:#e4e3de;--bg:#f4f3ef;--accent:#0d366b;}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+  header{padding:16px 24px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:20px;font-weight:700}
+  header p{margin:2px 0 0;color:var(--ink2);font-size:13px;width:100%}
+  .badge{padding:3px 10px;border-radius:999px;background:#fff4d6;color:#6b4a00;font-size:12px;font-weight:600}
+  main{flex:1;display:grid;grid-template-columns:340px 1fr;min-height:0}
+  @media (max-width:820px){main{grid-template-columns:1fr;grid-template-rows:auto 60vh}}
+  aside{background:#fff;border-right:1px solid var(--line);overflow:auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+  #map{height:100%;min-height:400px}
+  h2{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+  select{width:100%;font:inherit;font-size:14px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  .cat{display:flex;align-items:center;gap:10px;padding:6px 4px;font-size:14px;cursor:pointer;border-radius:6px}
+  .cat:hover{background:#f6f5f2}
+  .cat input{margin:0}
+  .cat .n{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px}
+  .pin{width:22px;height:22px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35);flex:none}
+  .list{display:flex;flex-direction:column;gap:2px}
+  .item{display:flex;gap:10px;align-items:flex-start;padding:8px 6px;border-radius:8px;cursor:pointer;border:0;background:none;font:inherit;text-align:left;width:100%}
+  .item:hover{background:#f6f5f2}
+  .item b{display:block;font-size:14px;font-weight:600}
+  .item span{font-size:12px;color:var(--ink2)}
+  .empty{font-size:13px;color:var(--muted)}
+  .note{font-size:12px;color:var(--ink2);background:#f6f5f2;border-radius:8px;padding:10px;line-height:1.5}
+  .note button{margin-top:6px;font:inherit;font-size:12px;padding:5px 10px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer}
+  .popup h3{margin:0 0 2px;font-size:15px}
+  .popup .c{font-size:12px;color:var(--ink2);margin-bottom:6px}
+  .popup p{margin:4px 0;font-size:13px;line-height:1.4}
+  .popup .approx{color:#8a5a00;font-size:12px}
+  .leaflet-container{font-family:Inter,system-ui,sans-serif}
+  .cnty{background:none;border:0;box-shadow:none;font-weight:600;font-size:12px;color:#55554f;text-shadow:0 0 3px #fff,0 0 3px #fff}
+  .cnty:before{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>South Central Indiana workforce resource map</h1>
+  <span class="badge">Draft demo</span>
+  <p>WorkOne offices, adult education, colleges, high school and CTE programs, workforce training and job opportunities in Region 8.</p>
+</header>
+<main>
+  <aside>
+    <section>
+      <h2>County</h2>
+      <select id="county"><option value="">All Region 8 counties</option></select>
+    </section>
+    <section>
+      <h2>Show</h2>
+      <div id="cats"></div>
+    </section>
+    <section>
+      <h2>Locations</h2>
+      <div class="list" id="list"><p class="empty">Loading…</p></div>
+    </section>
+    <div class="note" id="geonote" hidden></div>
+  </aside>
+  <div id="map"></div>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ---------- Settings you can change ----------
+const REGION_COUNTIES = ["Brown","Daviess","Greene","Lawrence","Martin","Monroe","Orange","Owen"];
+// Category name in the CSV -> color and the letter shown on the pin.
+const CATEGORIES = {
+  "WorkOne office":     {color:"#2a78d6", letter:"W"},
+  "Adult education":    {color:"#eb6834", letter:"A"},
+  "Higher education":   {color:"#1baf7a", letter:"H"},
+  "High school / CTE":  {color:"#c98500", letter:"S"},
+  "Workforce training": {color:"#d55181", letter:"T"},
+  "Job opportunities":  {color:"#008300", letter:"J"}
+};
+// ----------------------------------------------
+
+const map = L.map("map", {zoomSnap: 0.25});
+L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  subdomains: "abcd", maxZoom: 19
+}).addTo(map);
+
+let places = [], countyLayers = {}, regionBounds = null;
+const markers = L.layerGroup().addTo(map);
+const active = new Set(Object.keys(CATEGORIES));
+
+// Small CSV parser that handles quoted fields with commas.
+function parseCSV(text){
+  const rows = []; let row = [], field = "", q = false;
+  for (let i = 0; i < text.length; i++){
+    const ch = text[i];
+    if (q){
+      if (ch === '"' && text[i+1] === '"'){ field += '"'; i++; }
+      else if (ch === '"') q = false;
+      else field += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(field); field = ""; }
+    else if (ch === "\n" || ch === "\r"){
+      if (ch === "\r" && text[i+1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.some(v => v.trim() !== "")) rows.push(row);
+      row = [];
+    } else field += ch;
+  }
+  row.push(field); if (row.some(v => v.trim() !== "")) rows.push(row);
+  const head = rows.shift().map(h => h.trim());
+  return rows.map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] || "").trim()])));
+}
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fullAddress = p => `${p.address}, ${p.city}, ${p.state} ${p.zip}`;
+
+function pinIcon(cat){
+  const c = CATEGORIES[cat] || {color:"#55554f", letter:"?"};
+  return L.divIcon({className:"", html:`<div class="pin" style="background:${c.color}">${c.letter}</div>`, iconSize:[22,22], iconAnchor:[11,11], popupAnchor:[0,-10]});
+}
+
+function popupHTML(p){
+  const lines = [];
+  lines.push(`<h3>${esc(p.name)}</h3><div class="c">${esc(p.category)}</div>`);
+  lines.push(`<p>${esc(fullAddress(p))}</p>`);
+  if (p.phone) lines.push(`<p>${esc(p.phone)}</p>`);
+  if (p.services) lines.push(`<p>${esc(p.services)}</p>`);
+  if (p.counties_served) lines.push(`<p><b>Serves:</b> ${esc(p.counties_served)}</p>`);
+  if (p.website) lines.push(`<p><a href="${esc(p.website)}" target="_blank" rel="noopener">Website</a></p>`);
+  if (p.approx) lines.push(`<p class="approx">Pin placed by address lookup. Check the location.</p>`);
+  return `<div class="popup">${lines.join("")}</div>`;
+}
+
+function visible(){
+  const county = document.getElementById("county").value;
+  return places.filter(p => p.lat != null && active.has(p.category) && (!county || p.county === county));
+}
+
+function render(){
+  markers.clearLayers();
+  const shown = visible();
+  shown.forEach(p => {
+    p.marker = L.marker([p.lat, p.lng], {icon: pinIcon(p.category), title: p.name}).bindPopup(popupHTML(p));
+    markers.addLayer(p.marker);
+  });
+  // category counts (for the chosen county)
+  const county = document.getElementById("county").value;
+  document.querySelectorAll(".cat").forEach(el => {
+    const cat = el.dataset.cat;
+    el.querySelector(".n").textContent = places.filter(p => p.category === cat && (!county || p.county === county)).length;
+  });
+  const list = document.getElementById("list");
+  if (!shown.length){ list.innerHTML = '<p class="empty">No locations for this selection yet.</p>'; return; }
+  list.innerHTML = shown.slice().sort((a,b) => a.name.localeCompare(b.name)).map(p =>
+    `<button class="item" data-name="${esc(p.name)}"><div class="pin" style="background:${(CATEGORIES[p.category]||{}).color||"#55554f"}">${(CATEGORIES[p.category]||{}).letter||"?"}</div><div><b>${esc(p.name)}</b><span>${esc(p.city)} · ${esc(p.category)}</span></div></button>`).join("");
+  list.querySelectorAll(".item").forEach(b => b.onclick = () => {
+    const p = places.find(x => x.name === b.dataset.name);
+    map.setView([p.lat, p.lng], Math.max(map.getZoom(), 13)); p.marker.openPopup();
+  });
+}
+
+function buildControls(){
+  document.getElementById("cats").innerHTML = Object.entries(CATEGORIES).map(([name, c]) =>
+    `<label class="cat" data-cat="${esc(name)}"><input type="checkbox" checked><div class="pin" style="background:${c.color}">${c.letter}</div>${esc(name)}<span class="n">0</span></label>`).join("");
+  document.querySelectorAll(".cat input").forEach(cb => cb.onchange = () => {
+    const cat = cb.closest(".cat").dataset.cat;
+    cb.checked ? active.add(cat) : active.delete(cat); render();
+  });
+  const sel = document.getElementById("county");
+  REGION_COUNTIES.forEach(c => sel.insertAdjacentHTML("beforeend", `<option>${c}</option>`));
+  sel.onchange = () => {
+    const c = sel.value;
+    Object.entries(countyLayers).forEach(([name, l]) => l.setStyle(countyStyle(name, c)));
+    map.flyToBounds(c ? countyLayers[c].getBounds() : regionBounds, {padding:[30,30], duration:.6});
+    render();
+  };
+}
+
+function countyStyle(name, selected){
+  const inRegion = REGION_COUNTIES.includes(name);
+  if (!inRegion) return {color:"#9a9a93", weight:0.6, fillOpacity:0, opacity:.5};
+  const on = selected === name;
+  return {color: on ? "#0d366b" : "#2a78d6", weight: on ? 3 : 1.5, fillColor:"#2a78d6", fillOpacity: on ? 0.08 : (selected ? 0.02 : 0.05)};
+}
+
+// Pins without latitude/longitude in the CSV get looked up by address (OpenStreetMap Nominatim),
+// one per second, and remembered in this browser. Copy the results into the CSV to make them permanent.
+async function geocodeMissing(){
+  const missing = places.filter(p => p.lat == null);
+  if (!missing.length) return;
+  let cache = {}; try { cache = JSON.parse(localStorage.getItem("r8geo") || "{}"); } catch(e) {}
+  const note = document.getElementById("geonote");
+  note.hidden = false;
+  for (const p of missing){
+    const key = fullAddress(p);
+    if (!cache[key]){
+      note.textContent = `Looking up ${missing.indexOf(p) + 1} of ${missing.length} addresses…`;
+      const street = p.address.replace(/\s*(#|Suite|Ste\.?)\s*\w+$/i, "");
+      const tries = [
+        `street=${encodeURIComponent(street)}&city=${encodeURIComponent(p.city)}&state=Indiana&postalcode=${p.zip}`,
+        `city=${encodeURIComponent(p.city)}&state=Indiana&postalcode=${p.zip}`
+      ];
+      for (let i = 0; i < tries.length && !cache[key]; i++){
+        try {
+          const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&${tries[i]}`);
+          const j = await r.json();
+          if (j[0]) cache[key] = {lat: +j[0].lat, lng: +j[0].lon, cityOnly: i === 1};
+        } catch(e) {}
+        await new Promise(res => setTimeout(res, 1100));
+      }
+      try { localStorage.setItem("r8geo", JSON.stringify(cache)); } catch(e) {}
+    }
+    if (cache[key]){ p.lat = cache[key].lat; p.lng = cache[key].lng; p.approx = true; render(); }
+  }
+  const found = missing.filter(p => p.lat != null);
+  note.innerHTML = `${found.length} of ${missing.length} pins were placed by address lookup because the CSV has no latitude/longitude for them.` +
+    `<br><button id="copygeo">Copy coordinates for the CSV</button>`;
+  document.getElementById("copygeo").onclick = async e => {
+    const text = "name,latitude,longitude\n" + found.map(p => `"${p.name}",${p.lat.toFixed(6)},${p.lng.toFixed(6)}`).join("\n");
+    try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied"; } catch(err) { console.log(text); e.target.textContent = "Copy failed; see browser console"; }
+  };
+}
+
+async function start(){
+  buildControls();
+  const [geo, csv] = await Promise.all([
+    fetch("data/indiana-counties.geojson").then(r => r.json()),
+    fetch("data/locations.csv").then(r => r.text())
+  ]);
+  L.geoJSON(geo, {
+    style: f => countyStyle(f.properties.name, ""),
+    interactive: false,
+    onEachFeature: (f, layer) => {
+      const n = f.properties.name;
+      if (REGION_COUNTIES.includes(n)){
+        countyLayers[n] = layer;
+        L.tooltip({permanent:true, direction:"center", className:"cnty", interactive:false})
+          .setLatLng(layer.getBounds().getCenter()).setContent(n).addTo(map);
+      }
+    }
+  }).addTo(map);
+  regionBounds = L.featureGroup(Object.values(countyLayers)).getBounds();
+  map.fitBounds(regionBounds, {padding:[30,30]});
+
+  places = parseCSV(csv).map(p => {
+    const lat = parseFloat(p.latitude), lng = parseFloat(p.longitude);
+    return {...p, lat: isNaN(lat) ? null : lat, lng: isNaN(lng) ? null : lng};
+  });
+  render();
+  geocodeMissing();
+}
+start();
+</script>
+</body>
+</html>
