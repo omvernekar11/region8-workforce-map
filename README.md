@@ -25,7 +25,7 @@ Open `data/locations.csv`, click the pencil icon and add a row. Columns:
 - `source`: where the information came from
 - `last_verified`: date someone confirmed it
 
-`category` must match one of: `WorkOne office`, `Adult education`, `Higher education`, `High school / CTE`, `Workforce training`, `Job opportunities`.
+`category` must match one of: `WorkOne office`, `Adult education`, `Higher education`, `High school / CTE`, `Workforce training`, `Job opportunities`, `Regional intermediaries`, `Union training center`, `Registered apprenticeship`.
 
 ## Data sources
 
