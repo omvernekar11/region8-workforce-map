@@ -32,3 +32,15 @@ Everything (HTML, CSS, JS) lives in `index.html`. Data lives in `data/`.
 `data/locations.csv` columns: `name, category, address, city, state, zip, county, latitude, longitude, phone, website, services, counties_served, source, last_verified`. The README is written for non-developers editing this CSV in the GitHub web UI, so keep the CSV format simple and backward-compatible.
 
 `data/indiana-counties.geojson` is Census county boundaries (via us-atlas) for all of Indiana; non-Region-8 counties are drawn as faint context outlines.
+
+## Source files
+
+Rob King's source files for the location data are in `~/Documents/region8-source-files`:
+
+- Pillars PDFs for Brown, Daviess, Greene, Lawrence, Monroe and Owen counties
+- Resource guides for Martin and Orange counties (scans with handwritten partner edits)
+- The Lawrence County resource map
+- The Local Service Delivery System list of WorkOne offices
+- The Owen County EDC site selector
+
+Read them by path when needed. Never copy them into this repo or commit them.
